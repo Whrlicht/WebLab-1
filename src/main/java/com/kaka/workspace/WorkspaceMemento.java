@@ -1,6 +1,6 @@
 package com.kaka.workspace;
 
-import com.kaka.editor.TextEditor;
+import com.kaka.editor.Editor;
 
 import java.io.Serializable;
 import java.util.HashMap;
@@ -21,8 +21,8 @@ public class WorkspaceMemento implements Serializable {
         this.editorStates = new HashMap<>();
         
         // 保存编辑器状态
-        for (Map.Entry<String, TextEditor> entry : workspace.getEditors().entrySet()) {
-            TextEditor editor = entry.getValue();
+        for (Map.Entry<String, Editor> entry : workspace.getEditors().entrySet()) {
+            Editor editor = entry.getValue();
             String filename = editor.getFilename();
             boolean modified = editor.isModified();
             editorStates.put(filename, new EditorState(filename, modified));
@@ -46,10 +46,16 @@ public class WorkspaceMemento implements Serializable {
         // 恢复编辑器
         for (Map.Entry<String, EditorState> entry : this.editorStates.entrySet()) {
             EditorState state = entry.getValue();
-            workspace.loadFile(state.getFilename());
+            //bugfix: 仅当文件存在时才恢复编辑器
+            java.io.File f = new java.io.File(state.getFilename());
+            if (f.exists()) {
+                workspace.loadFile(state.getFilename());
+            } else {
+                System.out.println("Info: skipping restore of missing file: " + state.getFilename());
+            }
             
             // 恢复修改状态
-            TextEditor editor = workspace.getEditors().get(state.getFilename());
+            Editor editor = workspace.getEditors().get(state.getFilename());
             if (editor != null) {
                 editor.setModified(state.isModified());
             }

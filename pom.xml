@@ -23,6 +23,28 @@
             <version>${junit.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- spellcheck: use the HTTP API adapter-->
+        <!-- JSON parsing for HTTP adapter -->
+        <dependency>
+            <groupId>org.json</groupId>
+            <artifactId>json</artifactId>
+            <version>20250517</version>
+        </dependency>
+    
     </dependencies>
 
-</project>
+        <build>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.2.5</version>
+                    <configuration>
+                        <forkCount>1</forkCount>
+                        <reuseForks>false</reuseForks>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </build>
+
+    </project>

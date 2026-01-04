@@ -9,11 +9,12 @@ import java.util.Stack;
 /**
  * 文本编辑器类，实现基本的文本编辑功能
  */
-public class TextEditor {
+public class TextEditor implements Editor {
     private List<String> lines;  // 存储文本行
     private boolean modified;    // 文件修改状态
     private String filename;     // 文件名
     private boolean loggingEnabled; // 文件日志开关状态
+    private java.util.Set<String> logExclusions; // 排除的命令
     
     // 用于undo/redo的命令栈
     private Stack<Command> undoStack;
@@ -28,6 +29,7 @@ public class TextEditor {
         this.lines = new ArrayList<>();
         this.modified = false;
         this.loggingEnabled = false;
+        this.logExclusions = new java.util.HashSet<>();
         this.undoStack = new Stack<>();
         this.redoStack = new Stack<>();
     }
@@ -45,9 +47,30 @@ public class TextEditor {
                 lines.add(line);
             }
         }
-        // 如果文件首行是# log，自动启用日志
-        if (lines.size() > 0 && lines.get(0).trim().equals("# log")) {
-            this.loggingEnabled = true;
+        // 如果文件首行是# log 或带参数的 # log -e <cmd>，自动启用日志并解析排除项
+        if (lines.size() > 0) {
+            String first = lines.get(0).trim();
+            if (first.startsWith("# log")) {
+                this.loggingEnabled = true;
+                parseLogConfig(first);
+            }
+        }
+    }
+
+    /**
+     * 解析首行的日志配置，例如: "# log -e append -e delete"
+     */
+    private void parseLogConfig(String firstLine) {
+        // tokens: # log [-e cmd]*
+        String[] toks = firstLine.split("\\s+");
+        for (int i = 2; i < toks.length; i++) {
+            String t = toks[i];
+            if ("-e".equals(t) && i + 1 < toks.length) {
+                String cmd = toks[++i];
+                if (cmd != null && !cmd.isEmpty()) {
+                    logExclusions.add(cmd);
+                }
+            }
         }
     }
     
@@ -272,4 +295,16 @@ public class TextEditor {
     public void setLoggingEnabled(boolean loggingEnabled) {
         this.loggingEnabled = loggingEnabled;
     }
+
+    @Override
+    public java.util.Set<String> getLogExclusions() {
+        return new java.util.HashSet<>(this.logExclusions);
+    }
+
+    @Override
+    public void setLogExclusions(java.util.Set<String> exclusions) {
+        this.logExclusions.clear();
+        if (exclusions != null) this.logExclusions.addAll(exclusions);
+    }
+
 }

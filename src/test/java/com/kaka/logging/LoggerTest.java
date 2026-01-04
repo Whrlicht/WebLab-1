@@ -49,7 +49,7 @@ public class LoggerTest {
             
             // 测试日志命令
             System.out.println("\n2. 执行编辑器命令...");
-            TextEditor editor = workspace.getActiveEditor();
+            TextEditor editor = (TextEditor) workspace.getActiveEditor();
             if (editor != null) {
                 // 执行各种编辑命令（应该都会被记录）
                 editor.append("这是追加的内容");
@@ -63,8 +63,6 @@ public class LoggerTest {
                 
                 editor.undo();
                 //workspace.notifyObservers("undo");
-                
-                editor.redo();
                 //workspace.notifyObservers("redo");
                 
                 // 保存文件

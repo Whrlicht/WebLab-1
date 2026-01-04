@@ -2,7 +2,7 @@ package com.kaka.logging;
 
 import com.kaka.observer.Observer;
 import com.kaka.workspace.Workspace;
-import com.kaka.editor.TextEditor;
+import com.kaka.editor.Editor;
 
 import java.io.*;
 import java.text.SimpleDateFormat;
@@ -19,6 +19,17 @@ public class Logger implements Observer {
     private static final String DATE_FORMAT = "yyyyMMdd HH:mm:ss";
     private static final String LOG_DIR = "WorkSpace/Logs";
     private String sessionTimestamp;
+    // 简单的已知命令列表，用于对 -e 参数进行校验并发出警告
+    private static final java.util.Set<String> KNOWN_COMMANDS = new java.util.HashSet<>();
+
+    static {
+        String[] cmds = new String[]{
+            "append", "insert", "delete", "replace", "undo", "redo", "save", "load",
+            "insert-before", "append-child", "edit-id", "edit-text", "xml-tree", "switch",
+            "spell-check", "close", "log-on", "log-off"
+        };
+        for (String c : cmds) KNOWN_COMMANDS.add(c);
+    }
     
     /**
      * 构造函数
@@ -45,9 +56,9 @@ public class Logger implements Observer {
         //writeToLogFile(".editor.log", logMessage);
         
         // 为所有已打开的启用了日志的文件记录会话开始
-        Map<String, TextEditor> editors = workspace.getEditors();
-        for (Map.Entry<String, TextEditor> entry : editors.entrySet()) {
-            TextEditor editor = entry.getValue();
+        Map<String, Editor> editors = workspace.getEditors();
+        for (Map.Entry<String, Editor> entry : editors.entrySet()) {
+            Editor editor = entry.getValue();
             if (editor.isLoggingEnabled()) {
                 writeToLogFile("." + editor.getFilename() + ".log", logMessage);
             }
@@ -66,7 +77,7 @@ public class Logger implements Observer {
         }
         
         String timestamp = dateFormat.format(new Date());
-        String logMessage = timestamp + " " + command + " " + filename;
+    String logMessage = timestamp + " " + command + " " + filename;
         
         // 始终写入全局日志文件
         //writeToLogFile(".editor.log", logMessage);
@@ -74,71 +85,38 @@ public class Logger implements Observer {
         // 提取文件名并记录到对应文件的日志
         if (filename != null) {
             // 检查该文件的编辑器是否启用了日志
-            TextEditor editor = workspace.getEditors().get(filename);
+            Editor editor = workspace.getEditors().get(filename);
             if (editor != null && editor.isLoggingEnabled()) {
                 // 从完整路径中提取简单文件名
                 String simpleFilename = new File(filename).getName();
+                // 解析命令名（第一个token），并检查是否被该文件配置为排除
+                String cmdName = command.split("\\s+")[0];
+                java.util.Set<String> excl = editor.getLogExclusions();
+                if (excl != null && excl.contains(cmdName)) {
+                    // 被排除，不记录
+                    return;
+                }
                 writeToLogFile("." + simpleFilename + ".log", logMessage);
             }
         } else {
             // 对于没有明确文件名的命令（如close不带参数），检查活动文件
-            TextEditor activeEditor = workspace.getActiveEditor();
+            Editor activeEditor = workspace.getActiveEditor();
             if (activeEditor != null && activeEditor.isLoggingEnabled()) {
                 // 从完整路径中提取简单文件名
                 String simpleFilename = new File(activeEditor.getFilename()).getName();
+                // 解析命令名（第一个token），并检查是否被该文件配置为排除
+                String cmdName = command.split("\\s+")[0];
+                java.util.Set<String> excl = activeEditor.getLogExclusions();
+                if (excl != null && excl.contains(cmdName)) {
+                    // 被排除，不记录
+                    return;
+                }
                 writeToLogFile("." + simpleFilename + ".log", logMessage);
             }
         }
     }
     
-    /**
-     * 从事件中提取文件名
-     * @param event 事件内容
-     * @return 完整文件路径，如果没有则返回null
-     */
-    private String extractFilenameFromEvent(String event) {
-        // 简单的命令解析，提取可能的文件名
-        if (event.isEmpty()) {
-            return null;
-        }
-        
-        String[] parts = event.split(" ");
-        if (parts.length < 2) {
-            return null;
-        }
-        
-        String command = parts[0];
-        
-        // 对于某些命令，第二个参数是文件名
-        switch (command) {
-            case "load":
-            case "save":
-            case "saveas":
-            case "close":
-            case "switch":
-            case "log-on":
-            case "log-off":
-                // 确保参数不是空的
-                if (!parts[1].isEmpty()) {
-                    String filename = parts[1];
-                    // 检查是否是完整路径
-                    if (workspace.getEditors().containsKey(filename)) {
-                        return filename;
-                    } else {
-                        // 尝试通过简单文件名查找完整路径
-                        for (Map.Entry<String, TextEditor> entry : workspace.getEditors().entrySet()) {
-                            File fullFile = new File(entry.getKey());
-                            if (fullFile.getName().equals(filename)) {
-                                return entry.getKey();
-                            }
-                        }
-                    }
-                }
-                break;
-        }
-        
-        return null;
-    }
+    // 已移除未使用的 extractFilenameFromEvent 帮助方法，保留简单且可读的日志实现
     
     /**
      * 写入日志文件
@@ -195,11 +173,23 @@ public class Logger implements Observer {
      * @param filename 文件名
      */
     public void enableFileLogging(String filename) {
-        TextEditor editor = findEditorByFilename(filename);
+            Editor editor = findEditorByFilename(filename);
         if (editor != null) {
             editor.setLoggingEnabled(true);
             System.out.println("文件 " + filename + " 的日志记录已启用");
             // 记录日志启用事件
+            // 校验是否存在未识别的排除命令并警告
+            java.util.Set<String> excl = editor.getLogExclusions();
+            if (excl != null) {
+                for (String e : excl) {
+                    if (!KNOWN_COMMANDS.contains(e)) {
+                        String warn = "警告: 未识别的排除命令: " + e + " (文件: " + filename + ")";
+                        System.err.println(warn);
+                        // 同时写入该文件的日志以便审计
+                        writeToLogFile("." + new File(editor.getFilename()).getName() + ".log", warn);
+                    }
+                }
+            }
             update("log-on",editor.getFilename());
         } else {
             System.err.println("错误: 文件 " + filename + " 未打开");
@@ -211,7 +201,7 @@ public class Logger implements Observer {
      * @param filename 文件名
      */
     public void disableFileLogging(String filename) {
-        TextEditor editor = findEditorByFilename(filename);
+            Editor editor = findEditorByFilename(filename);
         if (editor != null) {
             editor.setLoggingEnabled(false);
             System.out.println("文件 " + filename + " 的日志记录已禁用");
@@ -227,15 +217,15 @@ public class Logger implements Observer {
      * @param filename 文件名
      * @return 找到的编辑器或null
      */
-    private TextEditor findEditorByFilename(String filename) {
+    private Editor findEditorByFilename(String filename) {
         // 先尝试直接匹配
-        TextEditor editor = workspace.getEditors().get(filename);
+        Editor editor = workspace.getEditors().get(filename);
         if (editor != null) {
             return editor;
         }
         
         // 如果直接匹配失败，尝试通过文件名查找
-        for (Map.Entry<String, TextEditor> entry : workspace.getEditors().entrySet()) {
+        for (Map.Entry<String, Editor> entry : workspace.getEditors().entrySet()) {
             File file = new File(entry.getKey());
             if (file.getName().equals(filename)) {
                 return entry.getValue();
